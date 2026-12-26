@@ -6,6 +6,7 @@ set up with GitHub Actions.
 """
 
 import datetime
+from concurrent.futures import ThreadPoolExecutor
 from time import sleep
 
 import arrow
@@ -210,15 +211,19 @@ def summarize_news():
                 "source": {"$ne": "gmt"},
             }
         )
-        old_news_urls = [news["url"] for news in list(old_news)]
+        old_news_urls = {news["url"] for news in old_news}
         print("Summarizing news...")
         with open("rss.json") as f:
             rss = json.load(f)
             print("Loaded RSS")
-            for key, value in rss.items():
-                if key.startswith("_"):
-                    continue
-                raw_news = get_news(key, 16)
+            sources = [key for key in rss if not key.startswith("_")]
+            # Fetching is all waiting on the network, so fetch every source at once
+            with ThreadPoolExecutor(max_workers=len(sources)) as pool:
+                fetched = pool.map(
+                    lambda source: get_news(source, 16, skip_urls=old_news_urls),
+                    sources,
+                )
+            for key, raw_news in zip(sources, fetched):
                 news_amount = 0
                 print(f"Summarizing {key}")
                 print(f"Raw news: {len(raw_news)}")

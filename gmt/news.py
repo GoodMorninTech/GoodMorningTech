@@ -20,11 +20,13 @@ def get_posts(choice):
     return feed.entries
 
 
-def convert_posts(posts, source, limit=8):
-    """Convert the posts to a dict"""
+def convert_posts(posts, source, limit=8, skip_urls=()):
+    """Convert the posts to a dict, without fetching the ones in skip_urls"""
     # Get the data from the posts
     data = []
     for post in posts[:limit]:
+        if post.link in skip_urls:
+            continue
         link = re.sub(r"[^\x00-\x7F]+", "", post.link)
         raw = requests.get(f"https://parser.goodmorningtech.news/parse?url={link}")
         try:
@@ -70,10 +72,10 @@ def convert_posts(posts, source, limit=8):
     return data
 
 
-def get_news(choice, limit=8):
+def get_news(choice, limit=8, skip_urls=()):
     """Get the news"""
     # Get the posts
     posts = get_posts(choice)
     # Convert the posts to a dict
-    data = convert_posts(posts, source=choice, limit=limit)
+    data = convert_posts(posts, source=choice, limit=limit, skip_urls=skip_urls)
     return data
