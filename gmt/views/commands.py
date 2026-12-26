@@ -14,6 +14,8 @@ import json
 import random
 import re
 import os
+import socket
+from functools import cache
 
 import requests
 from flask import Blueprint, render_template, current_app
@@ -57,6 +59,24 @@ def get_current_time() -> str:
     current_time = current_time.replace(minute=30 if current_time.minute >= 30 else 0)
     current_time = current_time.strftime("%H:%M")
     return current_time
+
+
+def wait_for_mail_server(attempts=3, timeout=10) -> None:
+    """Check that the mail server accepts connections, before sending anything.
+
+    Flask-Mail connects without a timeout, so an unreachable server blocks for over
+    two minutes and the batch is lost. Nothing is sent here, so retrying is safe.
+    """
+    address = (current_app.config["MAIL_SERVER"], current_app.config["MAIL_PORT"])
+    for attempt in range(1, attempts + 1):
+        try:
+            socket.create_connection(address, timeout=timeout).close()
+            return
+        except OSError as e:
+            print(f"Mail server unreachable, attempt {attempt}/{attempts}: {e}")
+            if attempt == attempts:
+                raise
+            sleep(1)
 
 
 @bp.cli.command()
@@ -106,6 +126,13 @@ def send_emails() -> None:
                 configs[user_string] = [user["email"]]
             else:
                 configs[user_string].append(user["email"])
+
+        if configs:
+            wait_for_mail_server()
+
+        # These are the same for everyone, so fetch them once per batch
+        trending_repos = cache(get_trending_repos)
+        coding_challenge = cache(get_daily_coding_challenge)
 
         for config, emails in configs.items():
             sources = config.split("|")[0].split(" ")
@@ -162,8 +189,8 @@ def send_emails() -> None:
                 theme=theme,
                 markdown=markdown,
                 domain_name=current_app.config["DOMAIN_NAME"],
-                repos=get_trending_repos() if "repositories" in extras else None,
-                coding_challenge=get_daily_coding_challenge()
+                repos=trending_repos() if "repositories" in extras else None,
+                coding_challenge=coding_challenge()
                 if "codingchallenge" in extras
                 else None,
                 surprise=get_surprise() if "surprise" in extras else None,
