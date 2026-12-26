@@ -1,9 +1,39 @@
+import functools
 import random
+import time
+
 import bs4
 import requests
 from flask import current_app
 
 from .utils import format_html
+
+TIMEOUT = 10
+
+
+def cached(seconds):
+    """Remember the result for the given time. If the function fails return None, so
+    one broken third party only leaves out its own section, not the whole newspaper."""
+
+    def decorator(func):
+        expires, value = 0, None
+
+        @functools.wraps(func)
+        def wrapper():
+            nonlocal expires, value
+            if time.monotonic() < expires:
+                return value
+            try:
+                value = func()
+            except Exception as e:
+                print(f"{func.__name__} failed: {e!r}")
+                return None
+            expires = time.monotonic() + seconds
+            return value
+
+        return wrapper
+
+    return decorator
 
 
 def filter_articles(raw_html: str) -> str:
@@ -171,11 +201,12 @@ def scraping_repositories(
     return trending_repositories
 
 
-def get_trending_repos(since="daily"):
-    payload = {"since": since}  # "daily", "weekly", "monthly", "yearly"
+@cached(seconds=3600)
+def get_trending_repos():
+    payload = {"since": "daily"}  # "daily", "weekly", "monthly", "yearly"
 
     url = "https://github.com/trending"
-    raw_html = requests.get(url, params=payload).text
+    raw_html = requests.get(url, params=payload, timeout=TIMEOUT).text
 
     articles_html = filter_articles(raw_html)
     soup = make_soup(articles_html)
@@ -184,6 +215,7 @@ def get_trending_repos(since="daily"):
     return trending_repos[:4]
 
 
+@cached(seconds=3600)
 def get_daily_coding_challenge():
     headers = {
         "Content-Type": "application/json",
@@ -195,7 +227,10 @@ def get_daily_coding_challenge():
     }
 
     response = requests.post(
-        "https://leetcode.com/graphql", headers=headers, json=json_data
+        "https://leetcode.com/graphql",
+        headers=headers,
+        json=json_data,
+        timeout=TIMEOUT,
     )
     json_response = response.json()
     title_slug = json_response["data"]["activeDailyCodingChallengeQuestion"][
@@ -209,7 +244,10 @@ def get_daily_coding_challenge():
     }
 
     response = requests.post(
-        "https://leetcode.com/graphql", headers=headers, json=json_data
+        "https://leetcode.com/graphql",
+        headers=headers,
+        json=json_data,
+        timeout=TIMEOUT,
     )
     json_response = response.json()
 
@@ -221,29 +259,43 @@ def get_daily_coding_challenge():
     return {"title": title, "description": description}
 
 
+def get_joke():
+    joke = get_json(
+        "https://v2.jokeapi.dev/joke/Programming,Miscellaneous,Pun?blacklistFlags=nsfw,religious,racist,sexist,explicit"
+    )
+    if joke["type"] == "single":
+        return "Today's joke:\n" + joke["joke"]
+    return "Today's joke:\n" + joke["setup"] + "\n" + joke["delivery"]
+
+
+def get_quote():
+    quote = get_json("https://zenquotes.io/api/random")[0]
+    # ZenQuotes requires the attribution
+    return f"Today's quote:\n{quote['q']}\n- {quote['a']} (via zenquotes.io)"
+
+
+def get_fact():
+    fact = get_json(
+        "https://api.api-ninjas.com/v1/facts",
+        headers={"X-Api-Key": current_app.config["API_NINJA_KEY"]},
+    )[0]
+    return "Today's fact:\n" + fact["fact"]
+
+
+def get_json(url, headers=None):
+    response = requests.get(url, headers=headers, timeout=TIMEOUT)
+    response.raise_for_status()
+    return response.json()
+
+
+@cached(seconds=300)
 def get_surprise():
-    randomizer = random.randint(0, 2)
-    try:
-        if randomizer == 0:
-            joke = requests.get(
-                "https://v2.jokeapi.dev/joke/Programming,Miscellaneous,Pun?blacklistFlags=nsfw,religious,racist,sexist,explicit"
-            ).json()
-            if joke["type"] == "single":
-                return "Today's joke:\n" + joke["joke"]
-            else:
-                return "Today's joke:\n" + joke["setup"] + "\n" + joke["delivery"]
-        elif randomizer == 1:
-            quote = requests.get("https://api.quotable.io/quotes/random").json()[0]
-            return "Today's quote:\n" + quote["content"] + "\n-" + quote["author"]
-        else:
-            api_url = "https://api.api-ninjas.com/v1/facts?limit=1"
-            headers = {
-                "X-Api-Key": current_app.config["API_NINJA_KEY"],
-                "Accept": "application/json",
-            }
-            response = requests.get(api_url, headers=headers)
-            fact = response.json()
-            return "Today's Fact:\n" + fact[0]["fact"]
-    except Exception as e:
-        print(e)
-        return "Sorry, I couldn't get a surprise for you today :( If this occurs again, please contact us."
+    """Get a random joke, quote or fact. If one is unavailable try the others."""
+    surprises = [get_joke, get_quote, get_fact]
+    random.shuffle(surprises)
+    for surprise in surprises:
+        try:
+            return surprise()
+        except Exception as e:
+            print(f"{surprise.__name__} failed: {e!r}")
+    raise RuntimeError("no surprise is available")
