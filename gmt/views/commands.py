@@ -28,6 +28,8 @@ from ..utils import random_language_greeting
 
 bp = Blueprint("commands", __name__)
 MISTRAL_MODEL = "mistral-small-latest"  # Update with your preferred model
+# Once this many articles in a row fail every retry, Mistral is down for this run
+MAX_CONSECUTIVE_FAILURES = 3
 
 
 def query(content):
@@ -206,6 +208,7 @@ def summarize_news():
     requests.post(CRON_JOB_WEBHOOK, json={"content": "Summarizing news"})
     try:
         summarized_news_collection = []
+        consecutive_failures = 0
         old_news = mongo.db.articles.find(
             {
                 "source": {"$ne": "gmt"},
@@ -228,6 +231,8 @@ def summarize_news():
                 print(f"Summarizing {key}")
                 print(f"Raw news: {len(raw_news)}")
                 for news in raw_news:
+                    if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                        break
                     if (
                         news["url"] in summarized_news_collection
                         or news["url"] in old_news_urls
@@ -262,6 +267,7 @@ def summarize_news():
                                 raise Exception("No text returned")
 
                             description = summary
+                            consecutive_failures = 0
                             break
                         except Exception as e:
                             try_count += 1
@@ -270,6 +276,7 @@ def summarize_news():
                     else:
                         # if all tries failed, skip this news
                         print("Failed to summarize news, skipping")
+                        consecutive_failures += 1
                         continue
 
                     summarized_news = {
@@ -291,6 +298,13 @@ def summarize_news():
 
                     # Add a small sleep between article summaries to avoid rate limiting
                     sleep(1)
+
+                if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                    print(
+                        f"::warning::Mistral failed for {consecutive_failures} articles "
+                        "in a row, skipping the rest of this run"
+                    )
+                    break
 
         if summarized_news_collection:
             # delete all articles that are not from GMT
