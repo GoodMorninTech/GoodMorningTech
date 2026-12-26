@@ -4,6 +4,8 @@ import random
 from ftplib import FTP
 from bson import json_util
 import time
+
+import requests
 from flask import request
 from collections import deque
 
@@ -40,6 +42,20 @@ def rate_limit(limit=100, per=60):
         return wrapper
 
     return decorator
+
+
+def post_webhook(url, content):
+    """Post a message to a Discord webhook. Never fails, it's only a notification."""
+    if not url:
+        print("Webhook not set")
+        return
+    try:
+        # Discord rejects messages longer than 2000 characters
+        response = requests.post(url, json={"content": content[:2000]}, timeout=10)
+        response.raise_for_status()
+    except requests.RequestException as e:
+        # The message of e contains the URL, which is a secret
+        print(f"Webhook failed: {type(e).__name__}")
 
 
 def clean_html(html_string):

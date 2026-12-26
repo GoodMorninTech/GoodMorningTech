@@ -11,24 +11,6 @@ from flask_mde import Mde
 from flask_login import LoginManager, UserMixin
 from flask_admin import Admin
 
-try:
-    from flask_crontab import Crontab
-except ImportError:
-    # @crontab.job(minute="*/30") create dummy cron job, to be crontab, FOR LOCAL DEVELOPMENT
-    print("Crontab not installed, using dummy crontab")
-
-    class Crontab:
-        def job(self, **kwargs):
-            def decorator(func):
-                return func
-
-            return decorator
-
-        def init_app(self, app):
-            pass
-
-
-crontab = Crontab()
 mail = Mail()
 mongo = PyMongo()
 csrf = CSRFProtect()
@@ -128,7 +110,6 @@ def init_extensions(app: Flask) -> None:
     mde.init_app(app)
     login_manager.init_app(app)
     admin.init_app(app)
-    crontab.init_app(app)
     turnstile.init_app(app)
 
 
@@ -138,7 +119,7 @@ def register_blueprints(app: Flask) -> None:
 
     @app.errorhandler(404)
     def page_not_found(_):
-        return render_template("404.html")
+        return render_template("404.html"), 404
 
     app.register_blueprint(articles.bp)
     app.register_blueprint(auth.bp)

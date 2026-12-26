@@ -2,7 +2,6 @@ import datetime
 from urllib.parse import unquote_plus
 
 import pytz
-import requests
 from bson import ObjectId
 
 from email_validator import validate_email, EmailNotValidError
@@ -22,6 +21,7 @@ from itsdangerous import URLSafeTimedSerializer
 from itsdangerous.exc import BadSignature, SignatureExpired
 
 from .. import mail, mongo, turnstile
+from ..utils import post_webhook
 
 bp = Blueprint("auth", __name__)
 
@@ -69,10 +69,9 @@ def subscribe():
         bbc = request.form.get("bbc", False)
         techcrunch = request.form.get("techcrunch", False)
         verge = request.form.get("verge", False)
-        cnn = request.form.get("cnn", False)
         gmt = request.form.get("gmt", False)
         guardian = request.form.get("guardian", False)
-        for a in [bbc, techcrunch, verge, cnn, gmt, guardian]:
+        for a in [bbc, techcrunch, verge, gmt, guardian]:
             if a:
                 news_.append(a)
 
@@ -92,9 +91,9 @@ def subscribe():
         theme = request.form.get("theme", None)
         if theme == "very_real_option":
             # The registrar is a bot
-            requests.post(
+            post_webhook(
                 current_app.config["FORM_WEBHOOK"],
-                json={"content": f"A bot has been prevented from signing up."},
+                "A bot has been prevented from signing up.",
             )
             error = "Something went wrong!"
         if theme not in ["light", "dark"]:
@@ -131,16 +130,11 @@ def subscribe():
 
             session["confirmed"] = {"email": email, "confirmed": False}
 
-            if current_app.config["FORM_WEBHOOK"]:
-                total_users = mongo.db.users.count_documents({})
-                requests.post(
-                    current_app.config["FORM_WEBHOOK"],
-                    json={
-                        "content": f"New user registered: `{email[0]}****@{email.split('@')[1][0]}****.{email.split('@')[1].split('.')[1]}`. Total users: `{total_users}`"
-                    },
-                )
-            else:
-                print("Form Webhook not set")
+            total_users = mongo.db.users.count_documents({})
+            post_webhook(
+                current_app.config["FORM_WEBHOOK"],
+                f"New user registered: `{email[0]}****@{email.split('@')[1][0]}****.{email.split('@')[1].split('.')[1]}`. Total users: `{total_users}`",
+            )
 
             return redirect(url_for("auth.confirm", email=email, next="auth.subscribe"))
 
@@ -207,10 +201,9 @@ def settings():
                 bbc = request.form.get("bbc", False)
                 techcrunch = request.form.get("techcrunch", False)
                 verge = request.form.get("verge", False)
-                cnn = request.form.get("cnn", False)
                 gmt = request.form.get("gmt", False)
                 guardian = request.form.get("guardian", False)
-                for a in [bbc, techcrunch, verge, cnn, gmt, guardian]:
+                for a in [bbc, techcrunch, verge, gmt, guardian]:
                     if a:
                         news_.append(a)
 
@@ -308,7 +301,6 @@ def settings():
                 bbc = "bbc" in news
                 techcrunch = "techcrunch" in news
                 verge = "verge" in news
-                cnn = "cnn" in news
                 gmt = "gmt" in news
                 guardian = "guardian" in news
 
@@ -333,7 +325,6 @@ def settings():
                     bbc=bbc,
                     techcrunch=techcrunch,
                     verge=verge,
-                    cnn=cnn,
                     gmt=gmt,
                     guardian=guardian,
                     everyday=everyday,

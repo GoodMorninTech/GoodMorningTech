@@ -1,4 +1,5 @@
 import datetime
+import json
 
 import pymongo
 import pytz
@@ -38,7 +39,7 @@ class UserForm(form.Form):
     email = fields.StringField("email")
     time = fields.SelectField("time", choices=[i for i in range(24)])
     extras = fields.SelectMultipleField(
-        "extras", choices=["codingchallenge", "repositories"]
+        "extras", choices=["codingchallenge", "repositories", "surprise"]
     )
     password = fields.StringField("password")
     frequency = fields.SelectField(
@@ -48,6 +49,8 @@ class UserForm(form.Form):
             ([1, 2, 3, 4, 5], "weekdays"),
             ([6, 7], "weekends"),
         ],
+        # the form sends the list as text
+        coerce=lambda days: json.loads(days) if isinstance(days, str) else days,
     )
     theme = fields.SelectField("theme", choices=[("light", "light"), ("dark", "dark")])
     timezone = fields.SelectField("timezone", choices=pytz.all_timezones)
@@ -111,7 +114,7 @@ class ArticleForm(form.Form):
     author = fields.StringField("author")
     url = fields.StringField("url")
     views = fields.IntegerField("views", default=0)
-    date = fields.DateTimeField("date", default=datetime.datetime.utcnow())
+    date = fields.DateTimeField("date", default=datetime.datetime.utcnow)
 
 
 class ArticleView(SecureModelView):

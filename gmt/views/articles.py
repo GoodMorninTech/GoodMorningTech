@@ -20,6 +20,13 @@ from ..utils import clean_html, upload_file
 bp = Blueprint("articles", __name__, url_prefix="/articles")
 
 
+def find_article(article_id):
+    """Get the article from the database, None if it doesn't exist."""
+    if not ObjectId.is_valid(article_id):
+        return None
+    return mongo.db.articles.find_one({"_id": ObjectId(article_id)})
+
+
 @bp.route("/<article_id>", methods=("POST", "GET"))
 def article(article_id):
     if current_user.is_authenticated:
@@ -27,14 +34,19 @@ def article(article_id):
             {"_id": ObjectId(current_user.id)}
         )
 
-    article_db = mongo.db.articles.find_one({"_id": ObjectId(article_id)})
+    article_db = find_article(article_id)
     # if article doesnt exists 404
     if not article_db:
-        return render_template("404.html")
+        return abort(404)
+    # only our own articles have content, the others are summaries of another website
+    if not article_db.get("content"):
+        return redirect(article_db["url"])
 
     if request.method == "POST":
-        # DELETES ARTICLE
+        # DELETES ARTICLE, only the author can do that
         if current_user.is_authenticated:
+            if article_db["author"]["email"] != current_user.writer["email"]:
+                return abort(403)
             mongo.db.articles.delete_one({"_id": ObjectId(article_id)})
             return redirect(url_for("writers.portal"))
 
@@ -61,9 +73,9 @@ def article(article_id):
 def edit(article_id):
     current_user.writer = mongo.db.writers.find_one({"_id": ObjectId(current_user.id)})
 
-    article_db = mongo.db.articles.find_one({"_id": ObjectId(article_id)})
-    if not article_db:
-        return render_template("404.html")
+    article_db = find_article(article_id)
+    if not article_db or not article_db.get("content"):
+        return abort(404)
     if article_db["author"]["email"] != current_user.writer["email"]:
         return abort(403)
 

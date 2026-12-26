@@ -10,7 +10,6 @@ from werkzeug import Response
 from markdown import markdown
 from flask_login import login_required, current_user
 
-from ..news import get_news
 from .. import mongo, login_manager, User, mail
 from ..utils import random_language_greeting
 from ..extras import get_daily_coding_challenge, get_trending_repos, get_surprise
@@ -86,7 +85,8 @@ def news():
     )
 
     if not posts:
-        posts = get_news(choice="BBC")
+        # better old news than no news
+        posts = list(mongo.db.articles.find().sort("date", -1).limit(12))
 
     random.shuffle(posts)
 

@@ -3,13 +3,24 @@ services:
     build: .
     container_name: goodmorningtech_web
     restart: unless-stopped
-    environment:
-      - FLASK_APP=index.py
-      - FLASK_ENV=production
     volumes:
       - .:/app
     expose:
       - 5000
+
+  # Sends the emails and summarizes the news, see the crontab file
+  scheduler:
+    build: .
+    command: cron -f
+    container_name: goodmorningtech_scheduler
+    restart: unless-stopped
+    volumes:
+      - .:/app
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
   nginx:
     build: ./nginx

@@ -327,7 +327,7 @@
                     <td class="news-section">
                         <h1>{{ post.title }}</h1>
                         <a>
-                            <img class="news-image" src="{{ post.thumbnail }}">
+                            {% if post.thumbnail %}<img class="news-image" src="{{ post.thumbnail }}">{% endif %}
                         </a>
                         <p style="font-family: 'Open Sans',serif">{{ markdown(post.description) | safe }}</p>
                         <p style=" font-size: 1.2rem; ">
@@ -335,7 +335,9 @@
                         </p>
                         <br>
                         <p class="read-article">
-                            <a href="{{ post.url }}">Read Full Article &rarr;</a>
+                            {# our own articles are stored with a relative url, which does not work in an email #}
+                            {% set url = post.url or "/articles/" ~ post._id %}
+                            <a href="{{ domain_name ~ url if url.startswith("/") else url }}">Read Full Article &rarr;</a>
                         </p>
                     </td>
                 </tr>
@@ -344,7 +346,7 @@
                 <tr>
                     <td class="news-section">
                         <h1>Today's Surprise</h1>
-                        {{ surprise }}
+                        {{ (surprise | e).replace("\n", "<br>" | safe) }}
                     </td>
                 </tr>
             {% endif %}
