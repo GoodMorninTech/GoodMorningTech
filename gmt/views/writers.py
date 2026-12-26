@@ -8,6 +8,7 @@ import requests
 from bson import ObjectId
 from flask import (
     Blueprint,
+    abort,
     current_app,
     redirect,
     render_template,
@@ -19,7 +20,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from flask_login import login_user, current_user, login_required, logout_user
 
 from .. import mongo, User
-from ..utils import clean_html, upload_file, allowed_file_types
+from ..utils import clean_html, upload_file, allowed_file_types, post_webhook
 
 bp = Blueprint("writers", __name__, url_prefix="/writers")
 
@@ -91,17 +92,12 @@ def apply():
         }
         mongo.db.writers.insert_one(writer)
 
-        if current_app.config["WRITER_WEBHOOK"] is None:
-            print("No webhook set, please set WRITER_WEBHOOK")
-
         # POSTS the information to a discord channel using a webhook, so we can either accept it or not
-        requests.post(
+        post_webhook(
             current_app.config["WRITER_WEBHOOK"],
-            json={
-                "content": f"""
+            f"""
                 User with email {email} requested to join as writer. Reasoning: {reasoning}\nTopics: {topics}\nSample article link: {sample_link}\nSample article: {sample_article}\nalt contact: {alt_contact}
-                """
-            },
+                """,
         )
         return render_template(
             "writers/apply.html",
@@ -129,6 +125,10 @@ def login():
                 "writers/login.html",
                 status=f"You are not a writer!",
                 current_user=current_user,
+            )
+        elif not writer_db["password"]:
+            return render_template(
+                "writers/login.html", status=f"Please register first!"
             )
         elif not check_password_hash(writer_db["password"], password):
             return render_template("writers/login.html", status=f"Wrong password!")
@@ -387,7 +387,7 @@ def writer(user_name):
         {"user_name": user_name, "accepted": True, "confirmed": True}
     )
     if not writer_db:
-        return render_template("404.html")
+        return abort(404)
     articles = list(mongo.db.articles.find({"author.user_name": user_name}))
     random.shuffle(articles)
 
@@ -439,9 +439,9 @@ def settings():
                     "github": github if github else writer_db["github"],
                     "patreon": patreon if patreon else writer_db["patreon"],
                     "paypal": paypal if paypal else writer_db["paypal"],
-                    "public_email": public_email
-                    if public_email
-                    else writer_db["public_email"],
+                    "public_email": (
+                        public_email if public_email else writer_db["public_email"]
+                    ),
                     "website": website if website else writer_db["website"],
                 }
             },
