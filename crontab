@@ -1,0 +1,10 @@
+# The jobs of the scheduler container. All times are in UTC.
+# The output goes to the log of the container: docker logs goodmorningtech_scheduler
+SHELL=/bin/sh
+PYTHONUNBUFFERED=1
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Users pick the hour of their email, half hours are for timezones like India
+*/30 * * * * root cd /app && python -m flask --app gmt commands send-emails > /proc/1/fd/1 2>&1
+# Mistral only allows 2 requests per minute, so this can take 20 minutes. Never run two at once
+35 * * * * root cd /app && flock -n /tmp/summarize.lock python -m flask --app gmt commands summarize-news > /proc/1/fd/1 2>&1
